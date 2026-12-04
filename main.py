@@ -51,7 +51,7 @@ A_ALL = 0.704        # weight of full-window slope vs recent slope
 G_CAP = 0.18         # cap on daily log-growth used in projection
 DUR0 = 11.74         # growth duration (days) at staying power 0
 DUR1 = 10.25         # extra growth days at staying power 1
-W_MED5 = 0.256       # weight of median-of-5 in the robust level
+W_MED5 = 0.20        # weight of median-of-5 in the robust level (recent 3 days dominate)
 YG0 = 0.031          # young-launch growth prior at staying power 0
 YG1 = 0.047          # extra young-launch growth at staying power 1
 YOUNG_HI_THR = 1205.0
@@ -200,8 +200,30 @@ def game_score(g):
     return s
 
 
+def clean_dv(dv):
+    """Coerce a daily_visits field to a list of non-negative floats.
+
+    Non-numeric entries (nulls, strings, bools) become 0 and negative
+    values are clipped to 0, so downstream sums/medians never raise on
+    a malformed snapshot field.
+    """
+    if not isinstance(dv, (list, tuple)):
+        return []
+    out = []
+    for v in dv:
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            out.append(0.0)
+        else:
+            out.append(float(v) if v > 0 else 0.0)
+    return out
+
+
 def rank_snapshot(snap):
-    games = snap.get("games") or []
+    if not isinstance(snap, dict):
+        return []
+    games = [g for g in (snap.get("games") or []) if isinstance(g, dict)]
+    for g in games:
+        g["daily_visits"] = clean_dv(g.get("daily_visits"))
     kind = week_kind(games)
     if kind == "none":
         return []
